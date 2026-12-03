@@ -50,12 +50,11 @@ CLOUDSDK_CORE_ACCOUNT=hasuprog1225@gmail.com scripts/deploy.sh
 1. `terraform init` と、API、Artifact Registry、ビルド用の SA とバケットだけの `apply -target`
 2. `gcloud builds submit backend --config infra/cloudbuild.yaml` でイメージをビルドして push。`--tag` の簡易ビルドは旧式の docker ビルダーで動き、`backend/Dockerfile` の `FROM --platform=$BUILDPLATFORM` を解釈できず `failed to parse platform` で落ちるため、BuildKit を有効にした設定ファイルを使う。タグは `git rev-parse --short HEAD`。同じタグがすでにあれば省く。`backend/` に未コミットの変更があるときは `-dirty-<時刻>` を足す。足さないと、タグが同じままで Cloud Run に新しいリビジョンができない
 3. `terraform apply -var image=<そのタグ>`
-4. `POST /v1/transcriptions` を本文なしで呼び、HTTP 400 が返ることを確かめる
+4. `GET /health` が `ok` を返すことを確かめる
 
 注意。
 
 - 新しいプロジェクトで最初に実行すると、有効にしたばかりの Cloud Build API が反映される前に手順 2 が `PERMISSION_DENIED` で失敗することがある。1 分ほど待って、もう一度実行する
-- 手順 4 が `/healthz` を使わないのは、Cloud Run の front end が `*.run.app` の `/healthz` を横取りして、コンテナに届く前に 404 を返すため。`/health` や `/v1/healthz` は通る
 
 ## 動作確認
 

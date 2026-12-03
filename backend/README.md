@@ -4,7 +4,7 @@
 リクエストとレスポンスの形は [`docs/api.md`](../docs/api.md) が正で、このサービスはそれをそのまま実装している。
 
 - `POST /v1/transcriptions`: 点呼音声と本編録音を受け取り、`{segments: [{speaker, offsetSec, text}]}` を返す
-- `GET /healthz`: `ok` を返す
+- `GET /health`: `ok` を返す
 
 音声はすべて `audio/mp4` として Gemini にインラインで渡す。保存はしない。ログには人数、音声のバイト数、モデル、所要時間、発言数だけを残し、文字起こしの本文は残さない。
 

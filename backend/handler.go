@@ -26,7 +26,7 @@ func newHandler(t Transcriber, model string, log *slog.Logger) http.Handler {
 	s := &server{transcriber: t, model: model, log: log}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/transcriptions", s.transcribe)
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("ok"))
 	})
 	return mux
