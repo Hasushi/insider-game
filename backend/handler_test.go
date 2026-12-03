@@ -233,7 +233,7 @@ func TestTranscribeLogsNoTranscriptText(t *testing.T) {
 }
 
 func TestHealthz(t *testing.T) {
-	rec := serve(t, &fakeTranscriber{}, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	rec := serve(t, &fakeTranscriber{}, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if rec.Code != http.StatusOK || rec.Body.String() != "ok" {
 		t.Errorf("status %d, body %q", rec.Code, rec.Body)
 	}

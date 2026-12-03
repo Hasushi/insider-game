@@ -16,7 +16,7 @@ export CLOUDSDK_CORE_PROJECT="${CLOUDSDK_CORE_PROJECT:-hasu-play-ground}"
 project="$CLOUDSDK_CORE_PROJECT"
 region=asia-northeast1
 
-# infra/ の build.tf と iam.tf と registry.tf の名前に合わせる
+# infra/ の build.tf と registry.tf の名前に合わせる
 builder_sa="projects/${project}/serviceAccounts/insider-builder@${project}.iam.gserviceaccount.com"
 build_bucket="gs://${project}-build-source"
 repo="${region}-docker.pkg.dev/${project}/insider-game"
@@ -69,20 +69,8 @@ tf apply -auto-approve "${tf_vars[@]}"
 
 url=$(tf output -raw service_url)
 log "4/4 ${url} の応答を確かめる"
-# Cloud Run の front end は run.app の /healthz を横取りして 404 を返す（コンテナには届かない）。
-# 代わりに docs/api.md の契約どおり、本文のない POST が 400 で拒否されることを見る。
-# 別のイメージ（404 や 405）や起動失敗（5xx）ならここで落ちる。
-body=$(mktemp)
-trap 'rm -f "$body"' EXIT
-code=""
-for _ in 1 2 3 4 5; do
-  code=$(curl -sS --max-time 30 -o "$body" -w '%{http_code}' -X POST "${url}/v1/transcriptions" || true)
-  [[ "$code" == 400 ]] && break
-  sleep 3
-done
-echo "POST ${url}/v1/transcriptions -> HTTP ${code}"
-cat "$body"
+# 新しいリビジョンが起動しきるまで数秒かかることがあるので、数回まで試す
+curl -fsS --retry 5 --retry-delay 3 --retry-all-errors --max-time 30 "${url}/health"
 echo
-[[ "$code" == 400 ]] || { echo "期待は HTTP 400" >&2; exit 1; }
 
 log "完了 ${url}"
