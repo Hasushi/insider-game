@@ -1,0 +1,6 @@
+.git
+scripts
+*_test.go
+README.md
+Dockerfile
+.dockerignore
