@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/voice_recorder.dart';
 import 'models.dart';
 import 'transcript.dart';
 import 'transitions.dart' as t;
@@ -31,24 +32,33 @@ class GameController extends Notifier<GameState> {
     topic: topic,
   );
 
+  void setTopic(String topic) => state = t.setTopic(state, topic);
+
   void finishReveal() => state = t.finishReveal(state);
 
   /// 正解が出たら議論へ進み、同時に録音の文字起こしを始める。
-  void quizSolved(String quizAudioPath) {
-    final next = t.quizSolved(state, quizAudioPath);
+  void quizSolved(Recording quiz) {
+    final next = t.quizSolved(state, quiz.path);
     if (identical(next, state)) return;
     state = next;
     ref
         .read(transcriptProvider.notifier)
-        .start(players: next.players, quizPath: quizAudioPath);
+        .start(players: next.players, master: next.masterIndex, quiz: quiz);
   }
 
   void quizTimedOut() => state = t.quizTimedOut(state);
 
   void showResult() => state = t.showResult(state);
 
-  void playAgain() {
-    state = t.playAgain(state);
+  /// 同じメンバーで次のゲーム。
+  void nextRound() => _startOver(t.nextRound(state, _random));
+
+  void changeMembers() => _startOver(t.changeMembers(state));
+
+  /// 結果のあとの 2 通りの始め直しは、どちらも前のゲームの文字起こしを捨てる。
+  void _startOver(GameState next) {
+    if (identical(next, state)) return;
+    state = next;
     ref.read(transcriptProvider.notifier).reset();
   }
 }

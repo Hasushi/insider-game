@@ -21,26 +21,10 @@ void main() {
     }
 
     players = [
-      Player(
-        name: '田中',
-        role: Role.master,
-        voicePath: write('v0.m4a', 'AUDIO-0'),
-      ),
-      Player(
-        name: '佐藤',
-        role: Role.insider,
-        voicePath: write('v1.m4a', 'AUDIO-1'),
-      ),
-      Player(
-        name: '鈴木',
-        role: Role.common,
-        voicePath: write('v2.m4a', 'AUDIO-2'),
-      ),
-      Player(
-        name: '高橋',
-        role: Role.common,
-        voicePath: write('v3.m4a', 'AUDIO-3'),
-      ),
+      Player(name: '田中', voicePath: write('v0.m4a', 'AUDIO-0')),
+      Player(name: '佐藤', voicePath: write('v1.m4a', 'AUDIO-1')),
+      Player(name: '鈴木', voicePath: write('v2.m4a', 'AUDIO-2')),
+      Player(name: '高橋', voicePath: write('v3.m4a', 'AUDIO-3')),
     ];
     quizPath = write('quiz.m4a', 'AUDIO-QUIZ');
   });
@@ -77,6 +61,7 @@ void main() {
 
     final segments = await client.transcribe(
       players: players,
+      master: 0,
       quizPath: quizPath,
     );
 
@@ -120,6 +105,32 @@ void main() {
     expect(segments.first.text, 'それは食べ物ですか？');
   });
 
+  test('ゲームマスターが先頭でなくても、順番を変えずに master だけを付け替える', () async {
+    http.Request? sent;
+    final client = clientFor((request) {
+      sent = request;
+      return json(200, {'segments': <Object>[]});
+    });
+
+    await client.transcribe(players: players, master: 2, quizPath: quizPath);
+
+    final body = utf8.decode(sent!.bodyBytes);
+    expect(
+      body,
+      contains(
+        jsonEncode([
+          {'name': '田中', 'master': false},
+          {'name': '佐藤', 'master': false},
+          {'name': '鈴木', 'master': true},
+          {'name': '高橋', 'master': false},
+        ]),
+      ),
+    );
+    // 点呼音声も、登録順のままの番号で送る。
+    expect(body, contains('name="voice_2"; filename="voice_2.m4a"'));
+    expect(body.indexOf('AUDIO-0'), lessThan(body.indexOf('AUDIO-1')));
+  });
+
   test('範囲外の話者番号は、判別できなかった発言として扱う', () async {
     final client = clientFor(
       (_) => json(200, {
@@ -132,6 +143,7 @@ void main() {
     );
     final segments = await client.transcribe(
       players: players,
+      master: 0,
       quizPath: quizPath,
     );
     expect(segments.map((s) => s.speaker), [null, null, null]);
@@ -142,7 +154,7 @@ void main() {
       (_) => json(400, {'error': 'プレイヤーは 4 人から 10 人です'}),
     );
     await expectLater(
-      client.transcribe(players: players, quizPath: quizPath),
+      client.transcribe(players: players, master: 0, quizPath: quizPath),
       throwsA(
         isA<TranscriptionException>().having(
           (e) => e.message,
@@ -156,7 +168,7 @@ void main() {
   test('JSON でないエラー応答は、ステータスコードを添えた説明にする', () async {
     final client = clientFor((_) => http.Response('upstream down', 503));
     await expectLater(
-      client.transcribe(players: players, quizPath: quizPath),
+      client.transcribe(players: players, master: 0, quizPath: quizPath),
       throwsA(
         isA<TranscriptionException>().having(
           (e) => e.message,
@@ -170,7 +182,7 @@ void main() {
   test('形の違う 200 応答は読み取れなかったことにする', () async {
     final client = clientFor((_) => json(200, {'oops': true}));
     await expectLater(
-      client.transcribe(players: players, quizPath: quizPath),
+      client.transcribe(players: players, master: 0, quizPath: quizPath),
       throwsA(isA<TranscriptionException>()),
     );
   });
@@ -180,7 +192,7 @@ void main() {
       (_) => throw http.ClientException('connection refused'),
     );
     await expectLater(
-      client.transcribe(players: players, quizPath: quizPath),
+      client.transcribe(players: players, master: 0, quizPath: quizPath),
       throwsA(
         isA<TranscriptionException>().having(
           (e) => e.message,
@@ -197,7 +209,7 @@ void main() {
       timeout: const Duration(milliseconds: 50),
     );
     await expectLater(
-      client.transcribe(players: players, quizPath: quizPath),
+      client.transcribe(players: players, master: 0, quizPath: quizPath),
       throwsA(
         isA<TranscriptionException>().having(
           (e) => e.message,

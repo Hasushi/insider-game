@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:insider_game/app.dart';
 import 'package:insider_game/game/models.dart';
+import 'package:insider_game/game/transcript.dart';
+import 'package:insider_game/ui/theme.dart';
 import 'package:insider_game/services/transcription_client.dart';
 import 'package:insider_game/services/voice_recorder.dart';
 import 'package:material_ui/material_ui.dart';
@@ -127,6 +129,53 @@ class Harness {
     expectNoRoleOnScreen();
   }
 
+  /// 結果画面から「同じメンバーで次のゲーム」を選び、受け渡し、お題の入力、
+  /// 役職の確認、全員の準備までを、登録画面が一度も出ないことを確かめながら進める。
+  /// `master` が今回のゲームマスターで、`others` はその次の人から順番に。
+  Future<void> playNextRound({
+    required String master,
+    required List<String> others,
+    String nextTopic = '寿司',
+  }) async {
+    await tapText('同じメンバーで次のゲーム');
+    insider = null;
+    var insiders = 0;
+
+    expect(find.text('$masterさん（ゲームマスター）に\nスマホを渡してください'), findsOneWidget);
+    await tapText('準備OK');
+    expectNoRegisterScreen();
+    expect(find.byKey(const Key('topic-field')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('topic-field')), nextTopic);
+    await tester.pump();
+    await tapText('次へ');
+
+    for (final name in others) {
+      expect(find.text('$nameさんに\nスマホを渡してください'), findsOneWidget);
+      await tapText('準備OK');
+      expectNoRegisterScreen();
+      expect(find.text('$nameさんの役職'), findsOneWidget);
+      await tapText('タップして役職を確認');
+      if (find.text('あなたはインサイダーです').evaluate().isNotEmpty) {
+        expect(find.text('お題: $nextTopic'), findsOneWidget);
+        insider = name;
+        insiders++;
+      } else {
+        expect(find.text('あなたは庶民です'), findsOneWidget);
+        expect(find.textContaining(nextTopic), findsNothing);
+      }
+      await tapText('確認した');
+      expect(find.textContaining('あなたは'), findsNothing);
+    }
+    expect(insiders, 1, reason: 'インサイダーはゲームマスター以外にちょうど 1 人');
+    expect(find.text('全員の準備ができました。\nスマホをテーブルの\n真ん中に置いてください'), findsOneWidget);
+    await tapText('準備OK');
+  }
+
+  void expectNoRegisterScreen() {
+    expect(find.byKey(const Key('name-field')), findsNothing);
+    expect(find.byKey(const Key('record-button')), findsNothing);
+  }
+
   Future<void> reachQuiz() async {
     await pumpApp();
     await configureAndStart();
@@ -232,7 +281,7 @@ void main() {
     expect(find.text('文字起こし中…（1〜2分かかります）'), findsOneWidget);
     final call = h.client.calls.single;
     expect(call.players.map((p) => p.name), [gmName, ...playerNames]);
-    expect(call.players.first.role, Role.master);
+    expect(call.master, 0);
     expect(call.players.map((p) => p.voicePath).toSet(), hasLength(4));
     expect(call.quizPath, h.recorder.paths.last);
     expect(
@@ -277,11 +326,16 @@ void main() {
     expect(h.text('topic'), topic);
     expect(find.text('時間切れ。全員の負けです'), findsNothing);
 
-    // もう一度遊ぶと、同じ設定の設定画面に戻る
-    await h.tapText('もう一度遊ぶ');
+    // メンバーを変えると、同じ設定の設定画面に戻り、登録はやり直しになる
+    expect(find.text('同じメンバーで次のゲーム'), findsOneWidget);
+    await h.tapText('メンバーを変える');
     expect(h.text('playerCount-value'), '3人');
     expect(h.text('quizLimit-value'), '1分');
     expect(h.text('discussionLimit-value'), '1分');
+    await h.tapText('はじめる');
+    await h.tapText('準備OK');
+    expect(find.byKey(const Key('name-field')), findsOneWidget);
+    expect(h.text('read-aloud-line'), '「（名前）です。ゲームマスターをやります。」');
   });
 
   testWidgets('クイズの時間切れで録音を止め、全員の負けで結果へ進む', (tester) async {
@@ -335,6 +389,221 @@ void main() {
     await tester.pump();
 
     expect(find.text('発言が見つかりませんでした'), findsOneWidget);
+  });
+
+  group('同じメンバーで次のゲーム', () {
+    testWidgets('登録なしで、ゲームマスターが次の人に代わって 2 ゲーム目が遊べる', (tester) async {
+      final h = Harness(tester);
+      final second = Completer<List<TranscriptSegment>>();
+      h.client.handler = (call) =>
+          h.client.calls.length == 1 ? Future.value(segments) : second.future;
+      await h.reachDiscussion();
+      await tester.pump();
+      await h.tapText('結果を見る');
+      final firstInsider = h.text('insider-name');
+      expect(firstInsider, h.insider);
+
+      // 2 ゲーム目: ゲームマスターは登録順で次の佐藤。席は佐藤の次から回る
+      await h.playNextRound(master: '佐藤', others: ['鈴木', '高橋', gmName]);
+      expect(h.text('quiz-countdown'), '01:00');
+      expect(find.textContaining('寿司'), findsNothing);
+      await h.startQuiz();
+      await tester.pump(const Duration(seconds: 10));
+      await h.tapText('正解が出た！');
+
+      // 前のゲームの文字起こしは残らず、新しい録音を、同じ登録順で送り直す
+      expect(find.text('文字起こし中…（1〜2分かかります）'), findsOneWidget);
+      expect(find.text('それは食べ物ですか？'), findsNothing);
+      expect(h.client.calls, hasLength(2));
+      final first = h.client.calls[0];
+      final next = h.client.calls[1];
+      expect(next.players.map((p) => p.name), [gmName, ...playerNames]);
+      expect(next.players.map((p) => p.voicePath), [
+        for (final p in first.players) p.voicePath,
+      ]);
+      expect(first.master, 0);
+      expect(next.master, 1, reason: 'master は今回のゲームマスターの添字');
+      expect(next.quizPath, isNot(first.quizPath));
+
+      second.complete(segments);
+      await tester.pump();
+
+      // チップの並びと色は 1 ゲーム目と同じ
+      final chips = tester.widgetList<FilterChip>(find.byType(FilterChip));
+      expect(chips.map((c) => (c.label as Text).data), [
+        'すべて',
+        gmName,
+        ...playerNames,
+      ]);
+      for (var i = 0; i < 4; i++) {
+        expect(chips.elementAt(i + 1).labelStyle?.color, playerColor(i));
+      }
+
+      await h.tapText('結果を見る');
+      expect(h.text('insider-name'), h.insider);
+      expect(h.insider, isNot('佐藤'), reason: 'ゲームマスターはインサイダーにならない');
+      expect(h.text('topic'), '寿司');
+    });
+
+    testWidgets('3 ゲーム続けると、ゲームマスターは登録順に回る', (tester) async {
+      final h = Harness(tester);
+      await h.reachQuiz();
+      await h.startQuiz();
+      await tester.pump(const Duration(seconds: 60));
+      expect(h.text('time-over'), '時間切れ。全員の負けです');
+
+      await h.playNextRound(master: '佐藤', others: ['鈴木', '高橋', gmName]);
+      await h.startQuiz();
+      await tester.pump(const Duration(seconds: 60));
+      expect(h.text('topic'), '寿司');
+
+      await h.playNextRound(master: '鈴木', others: ['高橋', gmName, '佐藤']);
+      await h.startQuiz();
+      await tester.pump(const Duration(seconds: 60));
+      expect(h.text('time-over'), '時間切れ。全員の負けです');
+      expect(h.client.calls, isEmpty, reason: '負けた回は文字起こししない');
+    });
+
+    for (final button in ['同じメンバーで次のゲーム', 'メンバーを変える']) {
+      testWidgets('「$button」を選んだあとに前のゲームの文字起こしが届いても、捨てる', (tester) async {
+        final h = Harness(tester);
+        final late = Completer<List<TranscriptSegment>>();
+        h.client.handler = (_) => late.future;
+        await h.reachDiscussion();
+        await h.tapText('結果を見る');
+        await h.tapText(button);
+
+        late.complete(segments);
+        await tester.pump();
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(InsiderApp)),
+        );
+        expect(container.read(transcriptProvider), isA<TranscriptLoading>());
+      });
+    }
+
+    testWidgets('お題が空のままでは次へ進めない', (tester) async {
+      final h = Harness(tester);
+      await h.reachQuiz();
+      await h.startQuiz();
+      await tester.pump(const Duration(seconds: 60));
+      await h.tapText('同じメンバーで次のゲーム');
+      await h.tapText('準備OK');
+
+      bool nextEnabled() =>
+          tester
+              .widget<FilledButton>(find.widgetWithText(FilledButton, '次へ'))
+              .onPressed !=
+          null;
+      expect(nextEnabled(), isFalse);
+      await tester.enterText(find.byKey(const Key('topic-field')), '   ');
+      await tester.pump();
+      expect(nextEnabled(), isFalse);
+      await tester.enterText(find.byKey(const Key('topic-field')), '寿司');
+      await tester.pump();
+      expect(nextEnabled(), isTrue);
+    });
+  });
+
+  group('無音の録音', () {
+    testWidgets('声が小さい点呼音声には警告を出すが、次へは押せる', (tester) async {
+      final h = Harness(tester);
+      await h.pumpApp();
+      await h.configureAndStart();
+      await h.tapText('準備OK');
+      await h.enterName(gmName);
+      await tester.enterText(find.byKey(const Key('topic-field')), topic);
+      await tester.pump();
+
+      h.recorder.peakDbfs = -60;
+      await h.record(const Duration(seconds: 2));
+      expect(h.text('quiet-warning'), '声がほとんど録音できていません。マイクに近づいて録音し直してください');
+      expect(h.canSubmit, isTrue, reason: '-40 dBFS は目安なので、進行は止めない');
+
+      // 近づいて録音し直すと、警告は消える
+      h.recorder.peakDbfs = -12;
+      await h.tapText('録音し直す');
+      expect(
+        find.byKey(const Key('quiet-warning')),
+        findsNothing,
+        reason: '録音中は警告を出さない',
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await h.tapText('録音を止める');
+      expect(find.byKey(const Key('quiet-warning')), findsNothing);
+      expect(find.byKey(const Key('sample-ok')), findsOneWidget);
+    });
+
+    testWidgets('-40 dBFS ちょうどは声が入っているとみなし、警告しない', (tester) async {
+      final h = Harness(tester);
+      await h.pumpApp();
+      await h.configureAndStart();
+      await h.tapText('準備OK');
+
+      h.recorder.peakDbfs = -40;
+      await h.record(const Duration(seconds: 2));
+      expect(find.byKey(const Key('quiet-warning')), findsNothing);
+
+      h.recorder.peakDbfs = -40.1;
+      await h.tapText('録音し直す');
+      await tester.pump(const Duration(seconds: 2));
+      await h.tapText('録音を止める');
+      expect(find.byKey(const Key('quiet-warning')), findsOneWidget);
+    });
+
+    testWidgets('クイズの録音に声が入っていないと、バックエンドへは送らず再試行も出さない', (tester) async {
+      final h = Harness(tester);
+      await h.reachQuiz();
+      await h.startQuiz();
+      await tester.pump(const Duration(seconds: 10));
+      h.recorder.peakDbfs = -60;
+      await h.tapText('正解が出た！');
+      await tester.pump();
+
+      expect(h.text('transcript-silent'), '録音に声が入っていませんでした');
+      expect(h.client.calls, isEmpty);
+      expect(find.text('再試行'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      // 議論と結果へは、そのまま進める
+      expect(h.text('discussion-countdown'), '01:00');
+      await h.tapText('結果を見る');
+      expect(h.text('insider-name'), h.insider);
+    });
+
+    testWidgets('無音だった回のあと、次のゲームの文字起こしは通常どおり送る', (tester) async {
+      final h = Harness(tester);
+      await h.reachQuiz();
+      await h.startQuiz();
+      h.recorder.peakDbfs = -60;
+      await h.tapText('正解が出た！');
+      await tester.pump();
+      expect(find.byKey(const Key('transcript-silent')), findsOneWidget);
+      await h.tapText('結果を見る');
+
+      h.recorder.peakDbfs = -12;
+      await h.playNextRound(master: '佐藤', others: ['鈴木', '高橋', gmName]);
+      expect(find.byKey(const Key('transcript-silent')), findsNothing);
+      await h.startQuiz();
+      await h.tapText('正解が出た！');
+      await tester.pump();
+
+      expect(h.client.calls, hasLength(1));
+      expect(find.byKey(const Key('transcript-silent')), findsNothing);
+    });
+  });
+
+  testWidgets('一時停止と 正解が出た！ は 32dp 以上離れ、正解が出た！ が一番下にある', (tester) async {
+    final h = Harness(tester);
+    await h.reachQuiz();
+    await h.startQuiz();
+
+    final pause = tester.getRect(find.widgetWithText(OutlinedButton, '一時停止'));
+    final solved = tester.getRect(find.widgetWithText(FilledButton, '正解が出た！'));
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+
+    expect(solved.top - pause.bottom, greaterThanOrEqualTo(32));
+    expect(solved.bottom, closeTo(screen.height - 24, 1), reason: '画面の余白のすぐ上');
   });
 
   group('登録', () {

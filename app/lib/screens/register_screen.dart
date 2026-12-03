@@ -35,7 +35,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   StreamSubscription<double>? _levelSub;
 
   _Sample _sample = _Sample.none;
-  String? _voicePath;
+  Recording? _recording;
   Duration _length = Duration.zero;
   double _level = 0;
   bool _busy = false;
@@ -74,7 +74,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _stopper.start();
     setState(() {
       _sample = _Sample.recording;
-      _voicePath = null;
+      _recording = null;
       _notice = null;
       _length = Duration.zero;
     });
@@ -95,7 +95,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final length = _stopper.elapsed;
     unawaited(_levelSub?.cancel());
     try {
-      final path = await _recorder.stop();
+      final recording = await _recorder.stop();
       if (!mounted) return;
       setState(() {
         _level = 0;
@@ -105,7 +105,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           _notice = '録音が短すぎます。1.5秒以上、もう一度録音してください';
         } else {
           _sample = _Sample.done;
-          _voicePath = path;
+          _recording = recording;
         }
       });
     } on Object {
@@ -214,7 +214,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         .read(gameProvider.notifier)
                         .register(
                           name: _name.text,
-                          voicePath: _voicePath!,
+                          voicePath: _recording!.path,
                           topic: _isMaster ? _topic.text : null,
                         );
                   }
@@ -290,6 +290,24 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           style: Theme.of(context).textTheme.bodyMedium,
         ),
       },
+      // 警告だけで、「次へ」は止めない。-40 dBFS は経験則の値で、静かな声の人もいる。
+      if (_sample == _Sample.done && isSilent(_recording!)) ...[
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.warning_amber, color: accent),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                '声がほとんど録音できていません。マイクに近づいて録音し直してください',
+                key: Key('quiet-warning'),
+                style: TextStyle(color: accent, fontSize: 18),
+              ),
+            ),
+          ],
+        ),
+      ],
       if (_notice case final notice?) ...[
         const SizedBox(height: 12),
         Text(

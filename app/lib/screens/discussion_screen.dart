@@ -123,8 +123,8 @@ class _TranscriptSectionState extends ConsumerState<_TranscriptSection> {
     final textTheme = Theme.of(context).textTheme;
 
     return switch (transcript) {
-      AsyncData(:final value) => _loaded(context, value),
-      AsyncError(:final error) => Center(
+      TranscriptLoaded(:final segments) => _loaded(context, segments),
+      TranscriptFailed(:final error) => Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -142,7 +142,16 @@ class _TranscriptSectionState extends ConsumerState<_TranscriptSection> {
           ],
         ),
       ),
-      AsyncLoading() => Center(
+      // 送っていないので、再試行しても結果は変わらない。ボタンは出さない。
+      TranscriptSilent() => Center(
+        child: Text(
+          '録音に声が入っていませんでした',
+          key: const Key('transcript-silent'),
+          textAlign: TextAlign.center,
+          style: textTheme.titleMedium,
+        ),
+      ),
+      TranscriptLoading() => Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -165,52 +174,59 @@ class _TranscriptSectionState extends ConsumerState<_TranscriptSection> {
         ? segments
         : segments.where((s) => s.speaker == _filter).toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              FilterChip(
-                label: const Text('すべて'),
-                selected: _filter == null,
-                onSelected: (_) => setState(() => _filter = null),
+    return LayoutBuilder(
+      builder: (context, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 最大 10 人でも全員のチップが見えるよう、横にスクロールさせずに折り返す。
+          // 画面が小さく、名前が長いときだけは、チップが場所を取りすぎて
+          // 発言の一覧が消えないよう、高さを半分までにして縦にスクロールさせる。
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: box.maxHeight / 2),
+            child: SingleChildScrollView(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilterChip(
+                    label: const Text('すべて'),
+                    selected: _filter == null,
+                    onSelected: (_) => setState(() => _filter = null),
+                  ),
+                  for (var i = 0; i < players.length; i++)
+                    FilterChip(
+                      label: Text(players[i].name),
+                      selected: _filter == i,
+                      selectedColor: playerColor(i),
+                      labelStyle: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: _filter == i ? Colors.black : playerColor(i),
+                      ),
+                      onSelected: (_) => setState(() => _filter = i),
+                    ),
+                ],
               ),
-              for (var i = 0; i < players.length; i++) ...[
-                const SizedBox(width: 8),
-                FilterChip(
-                  label: Text(players[i].name),
-                  selected: _filter == i,
-                  selectedColor: playerColor(i),
-                  labelStyle: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: _filter == i ? Colors.black : playerColor(i),
-                  ),
-                  onSelected: (_) => setState(() => _filter = i),
-                ),
-              ],
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: shown.isEmpty
-              ? Center(
-                  child: Text(
-                    '発言が見つかりませんでした',
-                    style: Theme.of(context).textTheme.titleMedium,
+          const SizedBox(height: 8),
+          Expanded(
+            child: shown.isEmpty
+                ? Center(
+                    child: Text(
+                      '発言が見つかりませんでした',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: shown.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, i) =>
+                        _SegmentRow(segment: shown[i], players: players),
                   ),
-                )
-              : ListView.separated(
-                  itemCount: shown.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (_, i) =>
-                      _SegmentRow(segment: shown[i], players: players),
-                ),
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }

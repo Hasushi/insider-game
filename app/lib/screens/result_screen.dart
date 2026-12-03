@@ -14,8 +14,8 @@ class ResultScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(gameProvider);
-    final insider = state.insider;
-    final color = playerColor(state.players.indexOf(insider));
+    final insider = state.players[state.insiderIndex];
+    final color = playerColor(state.insiderIndex);
     final textTheme = Theme.of(context).textTheme;
 
     return ScreenScaffold(
@@ -66,8 +66,13 @@ class ResultScreen extends ConsumerWidget {
             ),
           ),
           FilledButton(
-            onPressed: ref.read(gameProvider.notifier).playAgain,
-            child: const Text('もう一度遊ぶ'),
+            onPressed: ref.read(gameProvider.notifier).nextRound,
+            child: const Text('同じメンバーで次のゲーム'),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: ref.read(gameProvider.notifier).changeMembers,
+            child: const Text('メンバーを変える'),
           ),
         ],
       ),

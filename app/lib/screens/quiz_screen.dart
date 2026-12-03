@@ -7,6 +7,9 @@ import '../ui/layout.dart';
 import '../ui/stopper.dart';
 import '../ui/theme.dart';
 
+/// 一時停止と 正解が出た！ の間の余白。誤って押さないための間隔で、32 を下回らない。
+const _buttonGap = 40.0;
+
 /// クイズ。お題はここには出さない（全員に見える画面なので）。
 /// カウントダウンと録音は、スタート・一時停止・再開を同時に行う。
 class QuizScreen extends ConsumerStatefulWidget {
@@ -93,9 +96,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     _stopper.pause();
     final controller = ref.read(gameProvider.notifier);
     try {
-      final path = await _recorder.stop();
+      final recording = await _recorder.stop();
       if (solved) {
-        controller.quizSolved(path);
+        controller.quizSolved(recording);
       } else {
         controller.quizTimedOut();
       }
@@ -197,7 +200,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               onPressed: _togglePause,
               child: Text(_paused ? '再開' : '一時停止'),
             ),
-            const SizedBox(height: 12),
+            // 一時停止のつもりで 正解が出た！ を押してクイズを終えてしまわないよう、広く空ける。
+            const SizedBox(height: _buttonGap),
             FilledButton(
               onPressed: () => _finish(solved: true),
               child: const Text('正解が出た！'),
