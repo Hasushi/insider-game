@@ -28,15 +28,12 @@ class GameSettings {
   );
 }
 
+/// 登録済みの参加者。名前と点呼音声は、何ゲーム遊んでも変わらない。
+/// 役職はゲームごとに変わるので持たない（`GameState.roleOf`）。
 class Player {
-  const Player({
-    required this.name,
-    required this.role,
-    required this.voicePath,
-  });
+  const Player({required this.name, required this.voicePath});
 
   final String name;
-  final Role role;
   final String voicePath;
 }
 
@@ -53,7 +50,8 @@ class TranscriptSegment {
   final String text;
 }
 
-/// 席 0 がゲームマスター、席 1..N が参加者。
+/// 席は、このゲームでスマホが回る順番。席 0 がゲームマスターで、席 1..N は
+/// ゲームマスターの次の人から登録順に並ぶ（`GameState.playerAt`）。
 sealed class GamePhase {
   const GamePhase();
 }
@@ -87,6 +85,11 @@ final class RegisterPhase extends GamePhase {
 
   @override
   int get hashCode => Object.hash(RegisterPhase, seat);
+}
+
+/// 登録済みのゲームマスターがお題だけを決める画面。同じメンバーで続けるときに使う。
+final class TopicPhase extends GamePhase {
+  const TopicPhase();
 }
 
 final class RevealPhase extends GamePhase {
@@ -123,39 +126,59 @@ final class ResultPhase extends GamePhase {
 class GameState {
   const GameState({
     required this.settings,
-    this.roles = const [],
-    this.topic = '',
     this.players = const [],
+    this.masterIndex = 0,
+    this.insiderIndex = 1,
+    this.topic = '',
     this.phase = const SettingsPhase(),
     this.quizAudioPath,
-  });
+  }) : assert(masterIndex != insiderIndex, 'ゲームマスターはインサイダーにならない');
 
   final GameSettings settings;
 
-  /// ゲーム開始時に一度だけシャッフルした、ゲームマスターを除く N 人分の役職。
-  /// 席 i の役職は `roles[i - 1]`。
-  final List<Role> roles;
-  final String topic;
-
-  /// 添字 0 がゲームマスターで、そのあとは席順。
+  /// 登録順。1 ゲーム目はゲームマスター、次に席順に並び、そのあとは
+  /// 何ゲーム遊んでも並びも内容も変わらない。登録が終わるまでは短い。
   final List<Player> players;
+
+  /// このゲームのゲームマスターとインサイダー（`players` の添字）。
+  /// 役職は 2 つの添字から決まるので、ゲームマスターが 2 人いたり
+  /// 役職のない人がいたりする状態は作れない。
+  final int masterIndex;
+  final int insiderIndex;
+  final String topic;
   final GamePhase phase;
   final String? quizAudioPath;
 
-  Player get insider => players.firstWhere((p) => p.role == Role.insider);
+  /// ゲームマスターを含む全員の人数。
+  int get memberCount => settings.playerCount + 1;
+
+  Role roleOf(int index) => index == masterIndex
+      ? Role.master
+      : index == insiderIndex
+      ? Role.insider
+      : Role.common;
+
+  /// 席 `seat` の人の `players` の添字。席 0 はゲームマスター。
+  int playerIndexAt(int seat) => (masterIndex + seat) % memberCount;
+
+  /// 席 `seat` の人。登録がまだなら null。
+  Player? playerAt(int seat) {
+    final index = playerIndexAt(seat);
+    return index < players.length ? players[index] : null;
+  }
 
   GameState copyWith({
     GameSettings? settings,
-    List<Role>? roles,
-    String? topic,
     List<Player>? players,
+    String? topic,
     GamePhase? phase,
     String? quizAudioPath,
   }) => GameState(
     settings: settings ?? this.settings,
-    roles: roles ?? this.roles,
-    topic: topic ?? this.topic,
     players: players ?? this.players,
+    masterIndex: masterIndex,
+    insiderIndex: insiderIndex,
+    topic: topic ?? this.topic,
     phase: phase ?? this.phase,
     quizAudioPath: quizAudioPath ?? this.quizAudioPath,
   );

@@ -10,6 +10,7 @@ import 'screens/register_screen.dart';
 import 'screens/result_screen.dart';
 import 'screens/reveal_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/topic_screen.dart';
 import 'ui/theme.dart';
 
 class InsiderApp extends StatelessWidget {
@@ -42,6 +43,7 @@ class GameRoot extends ConsumerWidget {
           SettingsPhase() => const SettingsScreen(),
           HandoffPhase() => HandoffScreen(phase: phase),
           RegisterPhase(:final seat) => RegisterScreen(seat: seat),
+          TopicPhase() => const TopicScreen(),
           RevealPhase(:final seat) => RevealScreen(seat: seat),
           QuizPhase() => const QuizScreen(),
           DiscussionPhase() => const DiscussionScreen(),

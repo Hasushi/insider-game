@@ -45,7 +45,7 @@ class FakeVoiceRecorder implements VoiceRecorder {
   Stream<double> levels() => _levels.stream;
 }
 
-typedef TranscribeCall = ({List<Player> players, String quizPath});
+typedef TranscribeCall = ({List<Player> players, int master, String quizPath});
 
 /// 呼び出しを記録し、`handler` が返した結果（または例外）をそのまま返す。
 class FakeTranscriptionClient implements TranscriptionClient {
@@ -57,9 +57,10 @@ class FakeTranscriptionClient implements TranscriptionClient {
   @override
   Future<List<TranscriptSegment>> transcribe({
     required List<Player> players,
+    required int master,
     required String quizPath,
   }) {
-    final call = (players: players, quizPath: quizPath);
+    final call = (players: players, master: master, quizPath: quizPath);
     calls.add(call);
     return (handler ?? (_) async => const <TranscriptSegment>[])(call);
   }

@@ -29,7 +29,7 @@ final class TranscriptSilent extends TranscriptState {
   const TranscriptSilent();
 }
 
-typedef _Request = ({List<Player> players, String quizPath});
+typedef _Request = ({List<Player> players, int master, String quizPath});
 
 /// クイズの録音の文字起こし。クイズが終わったときに [start] され、
 /// 失敗しても [retry] で同じファイルをもう一度送れる。
@@ -43,13 +43,17 @@ class TranscriptNotifier extends Notifier<TranscriptState> {
   TranscriptState build() => const TranscriptLoading();
 
   /// 録音が無音なら、バックエンドを呼ばずに [TranscriptSilent] にする。
-  void start({required List<Player> players, required Recording quiz}) {
+  void start({
+    required List<Player> players,
+    required int master,
+    required Recording quiz,
+  }) {
     if (isSilent(quiz)) {
       reset();
       state = const TranscriptSilent();
       return;
     }
-    _request = (players: players, quizPath: quiz.path);
+    _request = (players: players, master: master, quizPath: quiz.path);
     _run();
   }
 
@@ -71,7 +75,11 @@ class TranscriptNotifier extends Notifier<TranscriptState> {
     try {
       final segments = await ref
           .read(transcriptionClientProvider)
-          .transcribe(players: request.players, quizPath: request.quizPath);
+          .transcribe(
+            players: request.players,
+            master: request.master,
+            quizPath: request.quizPath,
+          );
       if (ref.mounted && generation == _generation) {
         state = TranscriptLoaded(segments);
       }

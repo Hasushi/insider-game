@@ -10,8 +10,8 @@ import 'package:insider_game/services/voice_recorder.dart';
 import '../support/fakes.dart';
 
 const players = [
-  Player(name: '田中', role: Role.master, voicePath: 'v0.m4a'),
-  Player(name: '佐藤', role: Role.insider, voicePath: 'v1.m4a'),
+  Player(name: '田中', voicePath: 'v0.m4a'),
+  Player(name: '佐藤', voicePath: 'v1.m4a'),
 ];
 const segment = TranscriptSegment(
   speaker: 1,
@@ -39,7 +39,7 @@ void main() {
   TranscriptNotifier notifier() => container.read(transcriptProvider.notifier);
 
   void start([Recording quiz = loud]) =>
-      notifier().start(players: players, quiz: quiz);
+      notifier().start(players: players, master: 1, quiz: quiz);
 
   test('開始すると読み込み中になり、結果が来たら発言の一覧になる', () async {
     final done = Completer<List<TranscriptSegment>>();
@@ -48,6 +48,7 @@ void main() {
     start();
     expect(state(), isA<TranscriptLoading>());
     expect(client.calls.single.quizPath, 'quiz.m4a');
+    expect(client.calls.single.master, 1);
 
     done.complete([segment]);
     await pumpEventQueue();
@@ -72,6 +73,7 @@ void main() {
       client.calls[1].players.map((p) => p.voicePath),
       client.calls[0].players.map((p) => p.voicePath),
     );
+    expect(client.calls[1].master, client.calls[0].master);
     expect(client.calls[1].quizPath, client.calls[0].quizPath);
   });
 

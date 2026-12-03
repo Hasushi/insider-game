@@ -26,31 +26,41 @@ GameState updateSettings(GameState s, GameSettings settings) {
   return s.copyWith(settings: settings);
 }
 
-/// インサイダー 1 人と庶民 N-1 人の役職を、ここで一度だけシャッフルする。
+/// インサイダーを、ゲームマスター以外の全員から同じ確率で 1 人選ぶ。
+int _pickInsider(int masterIndex, int memberCount, Random random) {
+  final pick = random.nextInt(memberCount - 1);
+  return pick < masterIndex ? pick : pick + 1;
+}
+
+/// 1 ゲーム目。最初に登録する人（添字 0）がゲームマスターで、
+/// インサイダーはここで一度だけ決める。
 GameState startGame(GameState s, Random random) {
   if (s.phase is! SettingsPhase) return s;
-  final roles = <Role>[
-    Role.insider,
-    for (var i = 1; i < s.settings.playerCount; i++) Role.common,
-  ]..shuffle(random);
   return GameState(
     settings: s.settings,
-    roles: roles,
+    insiderIndex: _pickInsider(0, s.settings.playerCount + 1, random),
     phase: const HandoffPhase(0),
   );
 }
 
+/// 次に画面に出す人が登録済みかどうかで、登録（1 ゲーム目）か、
+/// 役職の確認（同じメンバーの 2 ゲーム目以降は、ゲームマスターならお題だけ）に進む。
 GameState finishHandoff(GameState s) {
   final phase = s.phase;
   if (phase is! HandoffPhase) return s;
   if (phase.isAllReady(s.settings)) {
     return s.copyWith(phase: const QuizPhase());
   }
-  return s.copyWith(phase: RegisterPhase(phase.seat));
+  if (s.playerAt(phase.seat) == null) {
+    return s.copyWith(phase: RegisterPhase(phase.seat));
+  }
+  return s.copyWith(
+    phase: phase.seat == 0 ? const TopicPhase() : RevealPhase(phase.seat),
+  );
 }
 
 /// 席 0 ではお題も受け取る。ゲームマスターは役職を確認しないので受け渡しへ、
-/// 参加者は役職の確認へ進む。
+/// 参加者は役職の確認へ進む。1 ゲーム目だけの遷移で、席 0 から順に登録される。
 GameState registerPlayer(
   GameState s, {
   required String name,
@@ -64,16 +74,22 @@ GameState registerPlayer(
   final isMaster = phase.seat == 0;
   final cleanTopic = topic?.trim() ?? '';
   if (isMaster && cleanTopic.isEmpty) return s;
-  final player = Player(
-    name: trimmed,
-    role: isMaster ? Role.master : s.roles[phase.seat - 1],
-    voicePath: voicePath,
-  );
   return s.copyWith(
-    players: [...s.players, player],
+    players: [
+      ...s.players,
+      Player(name: trimmed, voicePath: voicePath),
+    ],
     topic: isMaster ? cleanTopic : s.topic,
     phase: isMaster ? const HandoffPhase(1) : RevealPhase(phase.seat),
   );
+}
+
+/// 2 ゲーム目以降、登録済みのゲームマスターが今回のお題を決める。
+GameState setTopic(GameState s, String topic) {
+  if (s.phase is! TopicPhase) return s;
+  final clean = topic.trim();
+  if (clean.isEmpty) return s;
+  return s.copyWith(topic: clean, phase: const HandoffPhase(1));
 }
 
 GameState finishReveal(GameState s) {
@@ -100,4 +116,23 @@ GameState showResult(GameState s) {
   return s.copyWith(phase: const ResultPhase(solved: true));
 }
 
-GameState playAgain(GameState s) => newGame(s.settings);
+/// 同じメンバーで次のゲーム。ゲームマスターは登録順で次の人（最後の人の次は最初の人）、
+/// インサイダーは新しく選び直す。名前、点呼音声、並び順はそのまま。
+/// お題と前のゲームの録音は引き継がない。
+GameState nextRound(GameState s, Random random) {
+  if (s.phase is! ResultPhase) return s;
+  final master = (s.masterIndex + 1) % s.memberCount;
+  return GameState(
+    settings: s.settings,
+    players: s.players,
+    masterIndex: master,
+    insiderIndex: _pickInsider(master, s.memberCount, random),
+    phase: const HandoffPhase(0),
+  );
+}
+
+/// メンバーを変える。設定だけ残して、登録をすべてやり直す。
+GameState changeMembers(GameState s) {
+  if (s.phase is! ResultPhase) return s;
+  return newGame(s.settings);
+}

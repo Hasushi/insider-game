@@ -23,9 +23,11 @@ class TranscriptionException implements Exception {
 
 /// `docs/api.md` の `POST /v1/transcriptions`。
 abstract interface class TranscriptionClient {
-  /// `players[i].voicePath` が話者 i の点呼音声。失敗は [TranscriptionException]。
+  /// `players[i].voicePath` が話者 i の点呼音声で、`players[master]` がこのゲームの
+  /// ゲームマスター。失敗は [TranscriptionException]。
   Future<List<TranscriptSegment>> transcribe({
     required List<Player> players,
+    required int master,
     required String quizPath,
   });
 }
@@ -46,10 +48,11 @@ class HttpTranscriptionClient implements TranscriptionClient {
   @override
   Future<List<TranscriptSegment>> transcribe({
     required List<Player> players,
+    required int master,
     required String quizPath,
   }) async {
     try {
-      final request = await _buildRequest(players, quizPath);
+      final request = await _buildRequest(players, master, quizPath);
       final response = await _send(request).timeout(timeout);
       return _parse(response, players.length);
     } on TimeoutException {
@@ -65,6 +68,7 @@ class HttpTranscriptionClient implements TranscriptionClient {
 
   Future<http.MultipartRequest> _buildRequest(
     List<Player> players,
+    int master,
     String quizPath,
   ) async {
     final request = http.MultipartRequest(
@@ -72,8 +76,8 @@ class HttpTranscriptionClient implements TranscriptionClient {
       Uri.parse('$baseUrl/v1/transcriptions'),
     );
     request.fields['players'] = jsonEncode([
-      for (final p in players)
-        {'name': p.name, 'master': p.role == Role.master},
+      for (var i = 0; i < players.length; i++)
+        {'name': players[i].name, 'master': i == master},
     ]);
     for (var i = 0; i < players.length; i++) {
       request.files.add(await _audioFile('voice_$i', players[i].voicePath));

@@ -22,8 +22,9 @@ class _RevealScreenState extends ConsumerState<RevealScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(gameProvider);
-    final player = state.players[widget.seat];
-    final isInsider = player.role == Role.insider;
+    final index = state.playerIndexAt(widget.seat);
+    final player = state.players[index];
+    final isInsider = state.roleOf(index) == Role.insider;
 
     return ScreenScaffold(
       child: Column(

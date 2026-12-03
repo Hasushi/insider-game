@@ -16,10 +16,19 @@ class HandoffScreen extends ConsumerWidget {
     final allReady = phase.isAllReady(
       ref.watch(gameProvider.select((s) => s.settings)),
     );
+    // 登録済みの人には名前で、まだの人（1 ゲーム目の登録前）には席の呼び名で渡す。
+    final player = ref.watch(
+      gameProvider.select((s) => s.playerAt(phase.seat)),
+    );
+    final who = switch (player) {
+      null => seatLabel(phase.seat),
+      Player(:final name) when phase.seat == 0 => '$nameさん（ゲームマスター）',
+      Player(:final name) => '$nameさん',
+    };
     // 文の切れ目で改行する。FittedBox が、長い名前のときだけ縮める。
     final message = allReady
         ? '全員の準備ができました。\nスマホをテーブルの\n真ん中に置いてください'
-        : '${seatLabel(phase.seat)}に\nスマホを渡してください';
+        : '$whoに\nスマホを渡してください';
 
     return ScreenScaffold(
       child: Column(
