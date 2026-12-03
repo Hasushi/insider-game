@@ -10,6 +10,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"google.golang.org/genai"
 )
 
 func main() {
@@ -26,13 +28,21 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	client, err := genai.NewClient(context.Background(), &genai.ClientConfig{
+		Backend:  genai.BackendVertexAI,
+		Project:  cfg.Project,
+		Location: cfg.Location,
+	})
+	if err != nil {
+		return err
+	}
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort("", cfg.Port),
-		Handler:           newHandler(),
+		Handler:           newHandler(&geminiTranscriber{client: client, model: cfg.Model}, cfg.Model, logger),
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadHeaderTimeout: 10 * time.Second,
-		WriteTimeout:      11 * time.Minute,
+		WriteTimeout:      geminiTimeout + 2*time.Minute,
 		IdleTimeout:       2 * time.Minute,
 	}
 
