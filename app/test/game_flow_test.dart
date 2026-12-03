@@ -593,6 +593,19 @@ void main() {
     });
   });
 
+  testWidgets('一時停止と 正解が出た！ は 32dp 以上離れ、正解が出た！ が一番下にある', (tester) async {
+    final h = Harness(tester);
+    await h.reachQuiz();
+    await h.startQuiz();
+
+    final pause = tester.getRect(find.widgetWithText(OutlinedButton, '一時停止'));
+    final solved = tester.getRect(find.widgetWithText(FilledButton, '正解が出た！'));
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+
+    expect(solved.top - pause.bottom, greaterThanOrEqualTo(32));
+    expect(solved.bottom, closeTo(screen.height - 24, 1), reason: '画面の余白のすぐ上');
+  });
+
   group('登録', () {
     testWidgets('名前は前後の空白を除いて、20 文字以内でほかの人と重ならないものだけ通る', (tester) async {
       final h = Harness(tester);
