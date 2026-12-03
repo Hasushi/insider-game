@@ -1,0 +1,10 @@
+# scripts/deploy.sh が gcloud builds submit --config で使う。
+# --tag の簡易ビルドは旧式の docker ビルダーで動き、FROM --platform=$BUILDPLATFORM を
+# 解釈できず "failed to parse platform" で落ちる。docker ビルダーを BuildKit で呼ぶ。
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: ["DOCKER_BUILDKIT=1"]
+    args: ["build", "-t", "${_IMAGE}", "."]
+images: ["${_IMAGE}"]
+options:
+  logging: GCS_ONLY

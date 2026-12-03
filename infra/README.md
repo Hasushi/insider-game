@@ -24,7 +24,7 @@ Cloud Run には `GOOGLE_CLOUD_PROJECT`、`GOOGLE_CLOUD_LOCATION`（`global`）�
 | ビルド用バケット | `storage.objectViewer` | アップロードされたソースの読み取り |
 | ビルド用バケット | `storage.legacyBucketWriter` | ログの書き込み。`objectCreator` だけだと `does not have access to the bucket` で失敗する |
 
-プロジェクト全体への権限は持たない。ログは Cloud Logging ではなく `gs://hasu-play-ground-build-source/logs/` に出る。
+プロジェクト全体への権限は持たない。ログは Cloud Logging ではなく `gs://hasu-play-ground-build-source/logs/` に出る（`cloudbuild.yaml` で `logging: GCS_ONLY` にしている）。
 
 ## 初回の準備
 
@@ -48,7 +48,7 @@ CLOUDSDK_CORE_ACCOUNT=hasuprog1225@gmail.com scripts/deploy.sh
 `CLOUDSDK_CORE_PROJECT` を省くと `hasu-play-ground` を使う。何度実行しても同じ状態に収束する。
 
 1. `terraform init` と、API、Artifact Registry、ビルド用の SA とバケットだけの `apply -target`
-2. `gcloud builds submit backend` でイメージをビルドして push。タグは `git rev-parse --short HEAD`。同じタグがすでにあれば省く。`backend/` に未コミットの変更があるときは `-dirty-<時刻>` を足す。足さないと、タグが同じままで Cloud Run に新しいリビジョンができない
+2. `gcloud builds submit backend --config infra/cloudbuild.yaml` でイメージをビルドして push。`--tag` の簡易ビルドは旧式の docker ビルダーで動き、`backend/Dockerfile` の `FROM --platform=$BUILDPLATFORM` を解釈できず `failed to parse platform` で落ちるため、BuildKit を有効にした設定ファイルを使う。タグは `git rev-parse --short HEAD`。同じタグがすでにあれば省く。`backend/` に未コミットの変更があるときは `-dirty-<時刻>` を足す。足さないと、タグが同じままで Cloud Run に新しいリビジョンができない
 3. `terraform apply -var image=<そのタグ>`
 4. `POST /v1/transcriptions` を本文なしで呼び、HTTP 400 が返ることを確かめる
 
@@ -56,6 +56,14 @@ CLOUDSDK_CORE_ACCOUNT=hasuprog1225@gmail.com scripts/deploy.sh
 
 - 新しいプロジェクトで最初に実行すると、有効にしたばかりの Cloud Build API が反映される前に手順 2 が `PERMISSION_DENIED` で失敗することがある。1 分ほど待って、もう一度実行する
 - 手順 4 が `/healthz` を使わないのは、Cloud Run の front end が `*.run.app` の `/healthz` を横取りして、コンテナに届く前に 404 を返すため。`/health` や `/v1/healthz` は通る
+
+## 動作確認
+
+デプロイしたサービスに合成した 4 人分の録音を投げて、話者が合っているかを見る（macOS と ffmpeg が要る）。
+
+```sh
+backend/scripts/smoke.sh "$(terraform -chdir=infra output -raw service_url)"
+```
 
 ## サービスの URL
 

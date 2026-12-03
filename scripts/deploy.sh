@@ -57,7 +57,8 @@ if gcloud artifacts docker images describe "$image" >/dev/null 2>&1; then
   log "同じタグのイメージがあるのでビルドを省く"
 else
   gcloud builds submit "${root}/backend" \
-    --tag "$image" \
+    --config "${root}/infra/cloudbuild.yaml" \
+    --substitutions "_IMAGE=${image}" \
     --service-account "$builder_sa" \
     --gcs-source-staging-dir "${build_bucket}/source" \
     --gcs-log-dir "${build_bucket}/logs"
