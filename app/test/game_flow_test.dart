@@ -337,6 +337,72 @@ void main() {
     expect(find.text('発言が見つかりませんでした'), findsOneWidget);
   });
 
+  group('無音の録音', () {
+    testWidgets('声が小さい点呼音声には警告を出すが、次へは押せる', (tester) async {
+      final h = Harness(tester);
+      await h.pumpApp();
+      await h.configureAndStart();
+      await h.tapText('準備OK');
+      await h.enterName(gmName);
+      await tester.enterText(find.byKey(const Key('topic-field')), topic);
+      await tester.pump();
+
+      h.recorder.peakDbfs = -60;
+      await h.record(const Duration(seconds: 2));
+      expect(h.text('quiet-warning'), '声がほとんど録音できていません。マイクに近づいて録音し直してください');
+      expect(h.canSubmit, isTrue, reason: '-40 dBFS は目安なので、進行は止めない');
+
+      // 近づいて録音し直すと、警告は消える
+      h.recorder.peakDbfs = -12;
+      await h.tapText('録音し直す');
+      expect(
+        find.byKey(const Key('quiet-warning')),
+        findsNothing,
+        reason: '録音中は警告を出さない',
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await h.tapText('録音を止める');
+      expect(find.byKey(const Key('quiet-warning')), findsNothing);
+      expect(find.byKey(const Key('sample-ok')), findsOneWidget);
+    });
+
+    testWidgets('-40 dBFS ちょうどは声が入っているとみなし、警告しない', (tester) async {
+      final h = Harness(tester);
+      await h.pumpApp();
+      await h.configureAndStart();
+      await h.tapText('準備OK');
+
+      h.recorder.peakDbfs = -40;
+      await h.record(const Duration(seconds: 2));
+      expect(find.byKey(const Key('quiet-warning')), findsNothing);
+
+      h.recorder.peakDbfs = -40.1;
+      await h.tapText('録音し直す');
+      await tester.pump(const Duration(seconds: 2));
+      await h.tapText('録音を止める');
+      expect(find.byKey(const Key('quiet-warning')), findsOneWidget);
+    });
+
+    testWidgets('クイズの録音に声が入っていないと、バックエンドへは送らず再試行も出さない', (tester) async {
+      final h = Harness(tester);
+      await h.reachQuiz();
+      await h.startQuiz();
+      await tester.pump(const Duration(seconds: 10));
+      h.recorder.peakDbfs = -60;
+      await h.tapText('正解が出た！');
+      await tester.pump();
+
+      expect(h.text('transcript-silent'), '録音に声が入っていませんでした');
+      expect(h.client.calls, isEmpty);
+      expect(find.text('再試行'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      // 議論と結果へは、そのまま進める
+      expect(h.text('discussion-countdown'), '01:00');
+      await h.tapText('結果を見る');
+      expect(h.text('insider-name'), h.insider);
+    });
+  });
+
   group('登録', () {
     testWidgets('名前は前後の空白を除いて、20 文字以内でほかの人と重ならないものだけ通る', (tester) async {
       final h = Harness(tester);

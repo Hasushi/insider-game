@@ -123,8 +123,8 @@ class _TranscriptSectionState extends ConsumerState<_TranscriptSection> {
     final textTheme = Theme.of(context).textTheme;
 
     return switch (transcript) {
-      AsyncData(:final value) => _loaded(context, value),
-      AsyncError(:final error) => Center(
+      TranscriptLoaded(:final segments) => _loaded(context, segments),
+      TranscriptFailed(:final error) => Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -142,7 +142,16 @@ class _TranscriptSectionState extends ConsumerState<_TranscriptSection> {
           ],
         ),
       ),
-      AsyncLoading() => Center(
+      // 送っていないので、再試行しても結果は変わらない。ボタンは出さない。
+      TranscriptSilent() => Center(
+        child: Text(
+          '録音に声が入っていませんでした',
+          key: const Key('transcript-silent'),
+          textAlign: TextAlign.center,
+          style: textTheme.titleMedium,
+        ),
+      ),
+      TranscriptLoading() => Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

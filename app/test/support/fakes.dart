@@ -14,6 +14,9 @@ class FakeVoiceRecorder implements VoiceRecorder {
   /// `stop` が返したパス。録音ごとに別のパスになる。
   final paths = <String>[];
 
+  /// `stop` が返す、録音中の最大音量（dBFS）。既定は、ふつうに話した声の大きさ。
+  double peakDbfs = -12;
+
   final _levels = StreamController<double>.broadcast();
 
   void emitLevel(double level) => _levels.add(level);
@@ -25,11 +28,11 @@ class FakeVoiceRecorder implements VoiceRecorder {
   Future<void> start() async => events.add('start');
 
   @override
-  Future<String> stop() async {
+  Future<Recording> stop() async {
     events.add('stop');
     final path = '/fake/rec_${paths.length}.m4a';
     paths.add(path);
-    return path;
+    return (path: path, peakDbfs: peakDbfs);
   }
 
   @override

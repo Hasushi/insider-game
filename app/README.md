@@ -55,7 +55,7 @@ flutter test
 | `lib/game/models.dart` | 役職、設定、プレイヤー、フェーズ、`GameState` |
 | `lib/game/transitions.dart` | ゲームの遷移（`GameState` を受けて返す純関数。Flutter に依存しない） |
 | `lib/game/controller.dart` | `GameController`。画面が状態を変える唯一の入口 |
-| `lib/game/transcript.dart` | 文字起こしのプロバイダ（`AsyncValue`、再試行つき） |
+| `lib/game/transcript.dart` | 文字起こしの状態（読み込み中、成功、失敗、無音）と、そのプロバイダ（再試行つき） |
 | `lib/services/` | `VoiceRecorder`（`record`）と `TranscriptionClient`（`http`）。テストでは差し替える |
 | `lib/screens/` | フェーズごとの画面 |
 | `lib/app.dart` | `phase` から画面を切り替えるルート。戻る操作は無効 |
@@ -64,3 +64,4 @@ flutter test
 
 - 縦向き固定で、画面は常時点灯にしている。クイズ中に画面が消えると録音が止まるため。
 - 役職の確認では、お題を見られるのはインサイダーだけ。庶民には「あなたは庶民です」だけを出す。
+- 録音中の最大音量（dBFS）を測り、-40 dBFS を下回ったら声が入っていないとみなす。点呼音声では警告を出すだけで先へ進める。クイズの録音は、バックエンドへ送らずに議論画面で「録音に声が入っていませんでした」と伝える。

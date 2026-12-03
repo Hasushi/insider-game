@@ -93,9 +93,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     _stopper.pause();
     final controller = ref.read(gameProvider.notifier);
     try {
-      final path = await _recorder.stop();
+      final recording = await _recorder.stop();
       if (solved) {
-        controller.quizSolved(path);
+        controller.quizSolved(recording);
       } else {
         controller.quizTimedOut();
       }
